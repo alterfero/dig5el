@@ -1,5 +1,6 @@
 import {
-  readAuthJson,
+  readJsonObject,
+  AuthRequestValidationError,
   responseWithAuthenticatedSession,
   runLocalAuthRoute,
 } from "../../../../server/auth/route-utils";
@@ -32,10 +33,13 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   return runLocalAuthRoute(request, "/api/admin/users", async (context) => {
     const authenticated = await requireAdminMutationRoute(context, request);
-    const body = await readAuthJson(request, ["email"]);
+    const body = await readJsonObject(request, ["email"], ["displayName", "caretakerProjectIds"]);
+    if (typeof body.email !== "string" || (body.displayName !== undefined && typeof body.displayName !== "string")) throw new AuthRequestValidationError();
     const provisioned = await authenticated.runtime.service.createPendingAccount({
       actorUserId: authenticated.session.user.id,
       email: body.email,
+      displayName: body.displayName as string | undefined,
+      caretakerProjectIds: body.caretakerProjectIds as string[] | undefined,
       requestId: authenticated.requestId,
     });
     return responseWithAuthenticatedSession(
@@ -47,6 +51,7 @@ export async function POST(request: Request): Promise<Response> {
         user: {
           activatedAt: provisioned.user.activatedAt?.toISOString() ?? null,
           email: provisioned.user.email,
+          displayName: provisioned.user.displayName ?? "",
           id: provisioned.user.id,
           status: provisioned.user.status,
         },

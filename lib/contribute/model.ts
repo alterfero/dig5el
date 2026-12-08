@@ -1,3 +1,5 @@
+import { sameSegmentation, splitWords, type WordSegmentation } from "./segmentation";
+
 export const sourceTabs = ["questionnaires", "pairs", "documents", "plaid"] as const;
 export type SourceTab = (typeof sourceTabs)[number];
 export type SourceKind = Exclude<SourceTab, "plaid">;
@@ -10,6 +12,11 @@ export type ContributionProject = {
 };
 
 export type WordLink = { concept: string; words: number[] };
+export type GlossText = { language: string; text: string };
+export type GlossMorpheme = { forms: GlossText[]; glosses: GlossText[]; type: string };
+export type GlossWord = { text: string; glosses: GlossText[]; morphemes: GlossMorpheme[] };
+/** Read-only imported evidence, anchored to its original baseline, not local word links. */
+export type SentenceGlosses = { baseline: string; baselineLanguage: string; words: GlossWord[] };
 export type Sentence = {
   id: string;
   reference: string;
@@ -19,6 +26,7 @@ export type Sentence = {
   description: string;
   alternatePivot?: string;
   literalTranslation?: string;
+  glosses?: SentenceGlosses;
   concepts: string[];
   links: WordLink[];
   /** Locally checked only; never a claim of authoritative PLAID review. */
@@ -36,6 +44,8 @@ export type Source = {
   referenceLanguage: string;
   pivotLanguage?: string;
   targetLanguage: string;
+  /** Snapshot for stable positional links in saved/downloaded copies. */
+  wordSegmentation?: WordSegmentation;
   context: string;
   rows: Sentence[];
   originKind: "manual" | "upload" | "plaid-export";
@@ -108,9 +118,19 @@ export function startQuestionnaire(template: QuestionnaireTemplate, language: st
   };
 }
 
-/** Positions distinguish repeated words. Punctuation and apostrophes remain intact. */
-export function sentenceWords(text: string): string[] {
-  return text.trim().split(/\s+/u).filter(Boolean);
+/** Positions distinguish repeated words; older copies default to whitespace. */
+export function sentenceWords(text: string, settings?: WordSegmentation): string[] {
+  return splitWords(text, settings);
+}
+
+export function changeWordSegmentation(source: Source, settings: WordSegmentation): Source {
+  if (sameSegmentation(source.wordSegmentation, settings)) return { ...source, wordSegmentation: settings };
+  return { ...source, wordSegmentation: settings, rows: source.rows.map((row) => {
+    const before = sentenceWords(row.translation, source.wordSegmentation);
+    const after = sentenceWords(row.translation, settings);
+    return before.length === after.length && before.every((word, index) => word === after[index])
+      ? row : { ...row, links: [], checked: false };
+  }) };
 }
 
 export function changeTranslation(row: Sentence, translation: string): Sentence {

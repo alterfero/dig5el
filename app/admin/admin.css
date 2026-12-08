@@ -1,0 +1,29 @@
+.admin-console-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0; padding: .5rem; border: 1px solid var(--border, #dce5e2); border-radius: 1rem; background: #fff; }
+.admin-console-nav button { border: 0; border-radius: .7rem; padding: .75rem 1rem; color: #355d54; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.admin-console-nav button[aria-pressed="true"] { background: #175e50; color: white; }
+.admin-console-nav button:hover { background: #e9f2ef; color: #164e43; }
+.admin-main [hidden] { display: none !important; }
+.admin-console-panel, .admin-storage-explorer, .admin-vector-stores, .admin-language-maintenance { width: 100%; min-width: 0; }
+.admin-console-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
+.admin-console-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+.admin-console-field { display: flex; flex-direction: column; gap: .5rem; min-width: 0; margin: .75rem 0; }
+.admin-console-field input, .admin-console-field select, .admin-console-field textarea, .admin-console-panel textarea, .admin-storage-explorer textarea { width: 100%; padding: .7rem .8rem; border: 1px solid #c5d7d1; border-radius: .5rem; background: #fff; color: #173e34; font: inherit; }
+.admin-console-field textarea, .admin-storage-explorer textarea { resize: vertical; line-height: 1.5; }
+.admin-console-divider, .admin-danger-zone { margin-top: 1.5rem; border-top: 1px solid #dce5e2; padding-top: 1.25rem; }
+.admin-danger-zone { border: 1px solid #e7c9be; border-radius: .75rem; padding: 1.25rem; background: #fffbf9; }
+.admin-danger-zone code { overflow-wrap: anywhere; }
+.admin-vector-stores > .admin-form { margin-top: 1.5rem; }
+.admin-user-identity > div { display: flex; flex-direction: column; gap: .3rem; }
+.admin-user-settings-actions { flex-wrap: wrap; }
+.admin-storage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0; }
+.admin-storage-file { border: 1px solid #dce5e2; padding: .8rem 1rem; border-radius: .7rem; margin: .75rem 0; }
+.admin-storage-file summary { cursor: pointer; overflow-wrap: anywhere; }
+.admin-storage-file .admin-form { margin: 1rem 0; }
+.admin-form textarea { width: 100%; padding: .75rem; border: 1px solid #c5d7d1; border-radius: .5rem; font: inherit; resize: vertical; }
+.admin-console-field input, .admin-console-field select, .admin-form textarea { font-weight: 400; }
+@media (max-width: 700px) {
+  .admin-console-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-console-nav { gap: .25rem; }
+  .admin-console-nav button { flex: 1 1 45%; padding: .65rem .5rem; font-size: .9rem; }
+  .admin-console-actions > label { width: 100%; }
+}

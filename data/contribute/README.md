@@ -14,6 +14,16 @@ https://hal.science/hal-02061237/document
 The original English prompts remain English when the interface locale changes.
 The interface never fabricates target-language translations or annotations.
 
+`concept-names.json` contains the descriptions used as word–concept labels by
+v1's `pages/2_CQ_Transcription_Recorder.py`, copied from `data/concepts.json` at
+commit `dda53cc1de7f9a48a77376872158057ee3a0c0dc` of the same source repository.
+Whitespace is trimmed; the empty description for `SPACE` falls back to its ID.
+The legacy `UNDER` / `under` entries have the same label and share one editable
+mapping. Lookups ignore case, while saved concept IDs remain unchanged.
+System administrators can edit these shared labels and add mappings at the
+bottom of Admin. PostgreSQL stores overrides separately from the bundled
+defaults (`0011_concept_display_names.sql`), so migrations preserve edits.
+
 The Excel template archive at `public/contribute/dcq-excel-templates.zip` and the
 regression fixture `tests/fixtures/contribute/family-album-v1.xlsx` were copied
 from v1's `templates/cq_spreadsheets/` without changing their workbook contents.

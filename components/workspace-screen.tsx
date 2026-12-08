@@ -27,6 +27,8 @@ export function WorkspaceScreen() {
         <h1 id="workspace-title">{t("workspace.title")}</h1>
         <p className="auth-description">{t("workspace.description")}</p>
         <Link className="auth-primary-button" href="/contribute">{t("nav.contribute")}</Link>
+        <Link className="auth-secondary-link" href="/generate">{t("nav.generate")}</Link>
+        <Link className="auth-secondary-link" href="/generate/descriptions">{t("descriptions.title")}</Link>
         <Link className="auth-secondary-link" href="/admin">{t("admin.access")}</Link>
         <Link className="auth-secondary-link" href="/">{t("workspace.home")}</Link>
       </section>

@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useMemo,
   useState,
   type FormEvent,
 } from "react";
@@ -16,6 +15,15 @@ import { AuthStatusControl } from "./auth-status-control";
 import { LanguageSelector } from "./language-selector";
 import { LanguageSwitcher } from "./language-switcher";
 import { useLocale } from "./locale-provider";
+import { useSelectedProject } from "./use-selected-project";
+import { AdminConceptNames } from "./admin-concept-names";
+import { AdminGrammarSeeds } from "./admin-grammar-seeds";
+import { AdminStorageExplorer } from "./admin-storage-explorer";
+import { AdminLanguageMaintenance } from "./admin-language-maintenance";
+import { AdminVectorStores } from "./admin-vector-stores";
+import { adminConsoleCopy } from "../i18n/admin-console";
+
+type AdminSection = "access" | "storage" | "maintenance" | "vectors" | "seeds" | "concepts";
 
 type ProjectRole = "reader" | "writer" | "maintainer";
 
@@ -78,6 +86,8 @@ type AccessPayload = {
 type UserStatus = "active" | "disabled" | "pending_activation";
 
 type UserSummary = {
+  displayName: string;
+  failedLoginAttempts: number;
   caretakerProjectIds: string[];
   email: string;
   id: string;
@@ -237,6 +247,8 @@ function asUser(value: unknown): UserSummary | null {
     (status === "active" || status === "disabled" || status === "pending_activation")
   )
     ? {
+        displayName: typeof record.displayName === "string" ? record.displayName : "",
+        failedLoginAttempts: typeof record.failedLoginAttempts === "number" ? record.failedLoginAttempts : 0,
         caretakerProjectIds: asStringList(record.caretakerProjectIds),
         email: record.email,
         id: record.id,
@@ -502,17 +514,22 @@ function TokenPanel({
 }
 
 function CreateAccountForm({
+  caretakerProjects,
   csrfToken,
   onChanged,
   onTokenIssued,
 }: Readonly<{
+  caretakerProjects: AccessProject[];
   csrfToken: string;
   onChanged: () => Promise<void>;
   onTokenIssued: (token: IssuedAdminToken) => void;
 }>) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const c = adminConsoleCopy[locale];
   const emailId = useId();
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [initialCaretakers, setInitialCaretakers] = useState<string[]>([]);
   const [error, setError] = useState<MessageKey | null>(null);
   const [isSaving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -530,7 +547,7 @@ function CreateAccountForm({
     setSaving(true);
     try {
       const data = await requestData<{ setupToken?: unknown; user?: unknown }>("/api/admin/users", {
-        body: JSON.stringify({ email: normalizedEmail }),
+        body: JSON.stringify({ email: normalizedEmail, ...(displayName.trim() ? { displayName: displayName.trim() } : {}), ...(initialCaretakers.length ? { caretakerProjectIds: initialCaretakers } : {}) }),
         headers: {
           "content-type": "application/json",
           "x-dig4el-csrf": csrfToken,
@@ -546,6 +563,8 @@ function CreateAccountForm({
         kind: "setup",
       });
       setEmail("");
+      setDisplayName("");
+      setInitialCaretakers([]);
       setSuccess(true);
       await onChanged();
     } catch (requestError) {
@@ -569,6 +588,7 @@ function CreateAccountForm({
         </div>
       </div>
       <form aria-busy={isSaving} className="admin-form admin-account-form" noValidate onSubmit={submit}>
+        <label><span>{c.displayName}</span><input value={displayName} maxLength={160} autoComplete="name" onChange={(event) => setDisplayName(event.target.value)} /></label>
         <label htmlFor={emailId}>
           <span>{t("admin.account.email")}</span>
           <input
@@ -581,6 +601,7 @@ function CreateAccountForm({
             value={email}
           />
         </label>
+        {caretakerProjects.length > 0 && <fieldset className="admin-caretaker-languages" disabled={isSaving}><legend>{t("admin.user.caretakerLanguages")}</legend><div className="admin-caretaker-language-options">{caretakerProjects.map((project) => <label key={project.id} className="admin-caretaker-language-option"><input type="checkbox" checked={initialCaretakers.includes(project.id)} onChange={(event) => setInitialCaretakers((current) => event.target.checked ? [...current, project.id] : current.filter((id) => id !== project.id))} />{project.name}</label>)}</div></fieldset>}
         <button className="auth-primary" disabled={isSaving} type="submit">
           {isSaving ? <span aria-hidden="true" className="auth-spinner" /> : <Icon name="arrow-right" />}
           <span>{t(isSaving ? "admin.account.createLoading" : "admin.account.create")}</span>
@@ -819,7 +840,8 @@ function UserRow({
   onTokenIssued: (token: IssuedAdminToken) => void;
   user: UserSummary;
 }>) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const c = adminConsoleCopy[locale];
   const userTypeId = useId();
   const caretakerHintId = useId();
   const userTitleId = useId();
@@ -926,6 +948,8 @@ function UserRow({
         <span aria-hidden="true" className="admin-avatar">{user.email.slice(0, 1).toUpperCase()}</span>
         <div>
           <strong id={userTitleId}>{user.email}</strong>
+          {user.displayName && <span>{user.displayName}</span>}
+          <span className="admin-muted">{c.failedLogins}: {user.failedLoginAttempts}</span>
           <span className="admin-member-tags">
             <span>{userStatusLabel(user.status, t)}</span>
             {user.systemAdministrator && <span>{t("admin.system")}</span>}
@@ -993,6 +1017,8 @@ function UserRow({
           )}
         </fieldset>
         <div className="admin-user-settings-actions">
+          <button type="button" className="admin-quiet-button" disabled={isSavingSettings || !canChangeSettings || caretakerProjectIds.length === 0} onClick={() => { setCaretakerProjectIds([]); setSettingsSaved(false); }}>{c.clearCaretakers}</button>
+          <button type="button" className="admin-quiet-button" disabled={isSavingSettings || !settingsChanged} onClick={() => { setCaretakerProjectIds(user.caretakerProjectIds); setSystemAdministrator(user.systemAdministrator); setSettingsSaved(false); }}>{c.discardSettings}</button>
           <button className="admin-secondary-button" disabled={!canChangeSettings || isSavingSettings || !settingsChanged} type="submit">
             {isSavingSettings ? t("admin.user.permissionsSaving") : t("admin.user.permissions")}
           </button>
@@ -1032,10 +1058,16 @@ function RoleGuide() {
  */
 export function AdminAccessScreen() {
   const { locale, t } = useLocale();
+  const c = adminConsoleCopy[locale];
+  const [section, setSection] = useState<AdminSection>("access");
+  const [visited, setVisited] = useState<AdminSection[]>(["access"]);
+  const [userSearch, setUserSearch] = useState("");
+  const [vectorStoreName, setVectorStoreName] = useState("");
+  const [vectorStores, setVectorStores] = useState<{ name: string }[] | undefined>(undefined);
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [isSystemAdministrator, setSystemAdministrator] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const { projectId: activeProjectId, setProjectId: setSelectedProjectId } = useSelectedProject(projects);
   const [details, setDetails] = useState<AccessDetails | null>(null);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [userManagementProjects, setUserManagementProjects] = useState<AccessProject[] | null>(null);
@@ -1044,13 +1076,6 @@ export function AdminAccessScreen() {
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [refresh, setRefresh] = useState(0);
-
-  const activeProjectId = useMemo(() => {
-    if (selectedProjectId && projects.some((project) => project.id === selectedProjectId)) {
-      return selectedProjectId;
-    }
-    return projects[0]?.id ?? null;
-  }, [projects, selectedProjectId]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -1168,7 +1193,7 @@ export function AdminAccessScreen() {
     setRefresh((value) => value + 1);
   }
 
-  if (loading) {
+  if (loading && !csrfToken) {
     return (
       <main className="admin-main" id="main-content">
         <p className="admin-loading" role="status"><span aria-hidden="true" className="auth-spinner" />{t("admin.loading")}</p>
@@ -1200,8 +1225,8 @@ export function AdminAccessScreen() {
       <header className="admin-heading">
         <div>
           <p className="eyebrow">DIG4EL</p>
-          <h1>{t("admin.title")}</h1>
-          <p>{t("admin.accessDescription")}</p>
+          <h1>{isSystemAdministrator ? c.title : t("admin.title")}</h1>
+          <p>{isSystemAdministrator ? c.intro : t("admin.accessDescription")}</p>
         </div>
         <button aria-label={t("admin.refresh")} className="icon-button" data-tooltip={t("admin.refresh")} onClick={() => void reloadEverything()} type="button">
           <Icon className="interface-icon" name="spark" />
@@ -1222,6 +1247,10 @@ export function AdminAccessScreen() {
 
       {issuedToken && <TokenPanel key={issuedToken.token} onDismiss={() => setIssuedToken(null)} token={issuedToken} />}
 
+      {isSystemAdministrator && <nav className="admin-console-nav" aria-label={c.title}>
+        {(["access", "storage", "maintenance", "vectors", "seeds", "concepts"] as const).map((item) => <button type="button" key={item} aria-pressed={section === item} onClick={() => { setSection(item); setVisited((current) => current.includes(item) ? current : [...current, item]); }}>{c[item]}</button>)}
+      </nav>}
+      <div hidden={isSystemAdministrator && section !== "access"}>
       <div className="admin-layout">
         <div className="admin-primary-column">
           {isSystemAdministrator && csrfToken && <CreateProjectForm csrfToken={csrfToken} onCreated={reloadEverything} />}
@@ -1293,12 +1322,14 @@ export function AdminAccessScreen() {
                 </div>
               </div>
               <CreateAccountForm
+                caretakerProjects={caretakerProjects}
                 csrfToken={csrfToken}
                 onChanged={reloadEverything}
                 onTokenIssued={(token) => setIssuedToken(token)}
               />
+              <div className="admin-console-actions"><span>{c.countUsers}: {users.length}</span><label className="admin-console-field">{c.searchUsers}<input type="search" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /></label></div>
               <ul className="admin-user-list">
-                {users.map((user) => (
+                {users.filter((user) => `${user.email} ${user.displayName}`.toLocaleLowerCase().includes(userSearch.toLocaleLowerCase())).map((user) => (
                   <UserRow
                     caretakerProjects={caretakerProjects}
                     csrfToken={csrfToken}
@@ -1338,6 +1369,14 @@ export function AdminAccessScreen() {
           )}
         </aside>
       </div>
+      </div>
+      {isSystemAdministrator && csrfToken && <>
+        {visited.includes("storage") && <div hidden={section !== "storage"}><AdminStorageExplorer csrfToken={csrfToken} /></div>}
+        {visited.includes("maintenance") && <div hidden={section !== "maintenance"}><AdminLanguageMaintenance csrfToken={csrfToken} onProjectsChanged={reloadEverything} vectorStores={vectorStores} onOpenVectorStores={(name) => { setVectorStoreName(name); setSection("vectors"); setVisited((current) => current.includes("vectors") ? current : [...current, "vectors"]); }} /></div>}
+        {visited.includes("vectors") && <div hidden={section !== "vectors"}><AdminVectorStores key={vectorStoreName} csrfToken={csrfToken} initialName={vectorStoreName} onStoresLoaded={(stores) => setVectorStores(stores.map(({ name }) => ({ name })))} /></div>}
+        {visited.includes("seeds") && <div hidden={section !== "seeds"}><AdminGrammarSeeds csrfToken={csrfToken} /></div>}
+        {visited.includes("concepts") && <div hidden={section !== "concepts"}><AdminConceptNames csrfToken={csrfToken} /></div>}
+      </>}
     </main>
   );
 }

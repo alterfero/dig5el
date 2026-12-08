@@ -45,11 +45,11 @@ function isJsonRequest(request: Request): boolean {
   return contentType === "application/json";
 }
 
-async function readLimitedBody(request: Request): Promise<string> {
+async function readLimitedBody(request: Request, maximumBytes = maximumAuthBodyBytes): Promise<string> {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength) {
     const bytes = Number(declaredLength);
-    if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maximumAuthBodyBytes) {
+    if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maximumBytes) {
       throw new AuthRequestValidationError();
     }
   }
@@ -63,7 +63,7 @@ async function readLimitedBody(request: Request): Promise<string> {
       const chunk = await reader.read();
       if (chunk.done) break;
       length += chunk.value.byteLength;
-      if (length > maximumAuthBodyBytes) {
+      if (length > maximumBytes) {
         await reader.cancel();
         throw new AuthRequestValidationError();
       }
@@ -90,11 +90,13 @@ async function readLimitedBody(request: Request): Promise<string> {
 export async function readJsonObject(
   request: Request,
   fields: readonly string[],
+  optionalFields: readonly string[] = [],
+  maximumBytes = maximumAuthBodyBytes,
 ): Promise<Record<string, unknown>> {
   if (!isJsonRequest(request)) throw new AuthRequestValidationError();
   let value: unknown;
   try {
-    value = JSON.parse(await readLimitedBody(request));
+    value = JSON.parse(await readLimitedBody(request, maximumBytes));
   } catch (error) {
     if (error instanceof AuthRequestValidationError) throw error;
     throw new AuthRequestValidationError();
@@ -104,11 +106,11 @@ export async function readJsonObject(
   }
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (keys.length !== fields.length || keys.some((key) => !fields.includes(key))) {
+  if (fields.some((field) => !Object.hasOwn(record, field)) || keys.some((key) => !fields.includes(key) && !optionalFields.includes(key))) {
     throw new AuthRequestValidationError();
   }
   const output: Record<string, unknown> = {};
-  for (const field of fields) {
+  for (const field of [...fields, ...optionalFields.filter((field) => Object.hasOwn(record, field))]) {
     output[field] = record[field];
   }
   return output;

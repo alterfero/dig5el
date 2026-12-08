@@ -28,6 +28,7 @@ function response(data: object, status = 200): Response {
 function mockHealthyAdministration() {
   fetchMock.mockImplementation((input: string | URL | Request, options?: RequestInit) => {
     const path = typeof input === "string" ? input : input.toString();
+    if (path === "/api/admin/concept-names") return Promise.resolve(response({ data: { names: [{ concept: "Ref_speaker", displayName: "A reference to the speaker.", version: 0 }], persistent: true } }));
     if (path === "/api/auth/session") {
       return Promise.resolve(response({ data: { session: { csrfToken } } }));
     }
@@ -170,7 +171,7 @@ describe("AdminAccessScreen", () => {
   it("uses plain-language access choices and keeps system administration distinct", async () => {
     renderScreen();
 
-    expect(await screen.findByRole("heading", { name: "People and access" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Administration" })).toBeInTheDocument();
     expect(screen.getByText("System administration")).toBeInTheDocument();
     expect(screen.getByText(/does not make you a caretaker/i)).toBeInTheDocument();
     expect(screen.getByText("What each choice means")).toBeInTheDocument();
@@ -178,12 +179,15 @@ describe("AdminAccessScreen", () => {
     expect(screen.getByText(/Language caretaker is a separate/i)).toBeInTheDocument();
     expect((await screen.findAllByText("owner@example.test")).length).toBeGreaterThan(0);
     expect(await screen.findAllByLabelText("User type")).toHaveLength(3);
-    expect(screen.getAllByText("Caretaker languages")).toHaveLength(3);
+    expect(screen.getAllByText("Caretaker languages")).toHaveLength(4);
     expect(screen.getAllByText(/may grant contributor-level project access/i)).toHaveLength(3);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/projects",
       expect.objectContaining({ credentials: "same-origin" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Concept names" }));
+    const concepts = await screen.findByRole("region", { name: "Concept display names" });
+    expect(concepts.parentElement?.lastElementChild).toBe(concepts);
   });
 
   it("switches language spaces and shows only the selected space's access information", async () => {
@@ -207,6 +211,7 @@ describe("AdminAccessScreen", () => {
     renderScreen();
 
     const picker = await screen.findByRole("combobox", { name: "Language space" });
+    expect(screen.queryByRole("region", { name: "Concept display names" })).not.toBeInTheDocument();
     expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual(["Tahitian", "French"]);
     expect(await screen.findByText("owner@example.test")).toBeInTheDocument();
     fireEvent.change(picker, { target: { value: "second-space" } });
@@ -406,7 +411,7 @@ describe("AdminAccessScreen", () => {
     renderScreen();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We could not open language access right now.",
+      "We could not load language access. Check your connection and try again",
     );
     expect(screen.queryByText("postgres role password rejected")).not.toBeInTheDocument();
   });

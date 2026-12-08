@@ -43,6 +43,8 @@ export type ProjectMembership = {
 
 /** Safe user details available to an authorized administrator; never a hash. */
 export type AdministrativeUser = {
+  displayName?: string;
+  failedLoginAttempts?: number;
   activatedAt: Date | null;
   createdAt: Date;
   email: string;

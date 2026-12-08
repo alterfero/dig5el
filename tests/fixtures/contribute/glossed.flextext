@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic FLEx-shaped export: free translations, multiple gloss languages,
+     word and morph glosses, a missing gloss, punctuation, and an unglossed phrase. -->
+<document version="2">
+  <interlinear-text guid="gloss-fixture">
+    <item type="title" lang="en">Glossed examples</item>
+    <paragraphs><paragraph><phrases>
+      <phrase guid="glossed">
+        <item type="txt" lang="test">Cats sleep here.</item>
+        <item type="gls" lang="en">The cats sleep here.</item>
+        <item type="gls" lang="fr">Les chats dorment ici.</item>
+        <words>
+          <word>
+            <item type="txt" lang="test">Cats</item>
+            <item type="gls" lang="en">cats</item>
+            <item type="gls" lang="fr">chats</item>
+            <morphemes>
+              <morph type="stem"><item type="txt" lang="test">cat</item><item type="gls" lang="en">cat</item><item type="gls" lang="fr">chat</item></morph>
+              <morph type="suffix"><item type="txt" lang="test">-s</item><item type="gls" lang="en">PL</item><item type="gls" lang="fr">PL</item></morph>
+            </morphemes>
+          </word>
+          <word><item type="txt" lang="test">sleep</item><item type="gls" lang="en">sleep</item></word>
+          <word><item type="txt" lang="test">here</item><morphemes><morph><item type="txt" lang="test">here</item></morph></morphemes></word>
+          <word><item type="punct">.</item></word>
+        </words>
+      </phrase>
+      <phrase guid="unglossed"><item type="txt" lang="test">Hello.</item><item type="gls" lang="en">Hello.</item><words><word><item type="txt" lang="test">Hello</item><item type="gls" lang="en"> </item></word></words></phrase>
+      <phrase guid="morph-only"><item type="txt" lang="test">Unknown</item><words><word><item type="txt" lang="test">Unknown</item><morphemes><morph><item type="gls">NEG</item></morph></morphemes></word></words></phrase>
+    </phrases></paragraph></paragraphs>
+  </interlinear-text>
+</document>

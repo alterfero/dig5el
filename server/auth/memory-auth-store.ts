@@ -59,6 +59,7 @@ function copyUser(user: AuthUserRecord): AuthUserRecord {
 
 function asPublicUser(user: AuthUserRecord): AuthUser {
   return {
+    displayName: user.displayName ?? "",
     activatedAt: user.activatedAt ? copyDate(user.activatedAt) : null,
     createdAt: copyDate(user.createdAt),
     email: user.email,
@@ -83,6 +84,8 @@ function asAdministrativeUser(
   systemAdministrator = false,
 ): AdministrativeUser {
   return {
+    displayName: user.displayName ?? "",
+    failedLoginAttempts: user.failedLoginAttempts ?? 0,
     activatedAt: user.activatedAt ? copyDate(user.activatedAt) : null,
     createdAt: copyDate(user.createdAt),
     email: user.email,
@@ -322,6 +325,27 @@ export class InMemoryAuthStore implements AuthStore {
     return project ? copyLanguageProject(project) : null;
   }
 
+  /** Synchronous checks keep development-store maintenance atomic between awaits. */
+  hasLanguageProject(projectId: string): boolean {
+    return this.#languageProjects.has(projectId);
+  }
+
+  maintenanceProject(projectId: string) {
+    const project = this.#languageProjects.get(projectId);
+    return project ? {
+      project: copyLanguageProject(project),
+      members: [...this.#projectMemberships.values()].filter((member) => member.projectId === projectId).map(copyMembership),
+    } : null;
+  }
+
+  removeLanguageProjectForMaintenance(projectId: string): void {
+    this.#languageProjects.delete(projectId);
+    for (const [key, membership] of this.#projectMemberships) {
+      if (membership.projectId === projectId) this.#projectMemberships.delete(key);
+    }
+    // Permission history deliberately outlives the live workspace.
+  }
+
   async findProjectMembership(
     projectId: string,
     userId: string,
@@ -496,6 +520,8 @@ export class InMemoryAuthStore implements AuthStore {
     }
     this.#usersByEmail.delete(target.email);
     target.email = `deleted-${target.id}@deleted.invalid`;
+    target.displayName = "";
+    target.failedLoginAttempts = 0;
     target.passwordHash = null;
     target.status = "disabled";
     target.updatedAt = copyDate(input.now);
@@ -687,7 +713,11 @@ export class InMemoryAuthStore implements AuthStore {
       throw new Error("Invalid registration token input.");
     }
     if (this.#usersByEmail.has(input.email)) throw new AuthStoreConflictError("email");
+    for (const projectId of input.caretakerProjectIds ?? []) {
+      if (!this.#languageProjects.has(projectId)) throw new AdminNotFoundError("language_project");
+    }
     const user: AuthUserRecord = {
+      displayName: input.displayName ?? "",
       activatedAt: null,
       createdAt: copyDate(input.now),
       email: input.email,
@@ -698,6 +728,11 @@ export class InMemoryAuthStore implements AuthStore {
     };
     this.#users.set(user.id, user);
     this.#usersByEmail.set(user.email, user.id);
+    for (const projectId of input.caretakerProjectIds ?? []) {
+      const membership: ProjectMembership = { projectId, userId: user.id, role: "writer", caretaker: true, grantedByUserId: input.actorUserId, createdAt: copyDate(input.now), updatedAt: copyDate(input.now) };
+      this.#projectMemberships.set(membershipKey(projectId, user.id), membership);
+      this.#appendPermissionAudit({ action: "membership_granted", actorKind: "user", actorUserId: input.actorUserId, targetUserId: user.id, projectId, oldState: null, newState: membershipState(membership), now: input.now, requestId: input.requestId });
+    }
     this.#storeActionToken(input.action);
     this.#appendAccountAudit({
       action: "account_created",
@@ -743,6 +778,11 @@ export class InMemoryAuthStore implements AuthStore {
   async createSession(session: NewAuthSession): Promise<void> {
     if (!this.#users.has(session.userId)) throw new Error("Unknown authentication user.");
     this.#sessions.set(session.idHash, copySession(session));
+  }
+
+  async recordLoginAttempt(userId: string, succeeded: boolean): Promise<void> {
+    const user = this.#users.get(userId);
+    if (user) user.failedLoginAttempts = succeeded ? 0 : Math.min((user.failedLoginAttempts ?? 0) + 1, 2_147_483_647);
   }
 
   async createUser(input: NewAuthUser): Promise<AuthUser> {

@@ -96,7 +96,7 @@ describe("AuthStatusControl", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn’t sign you out. Please try again.",
+      "We couldn’t confirm that you signed out. Check your connection and retry Sign out",
     );
     expect(screen.queryByText("An upstream service rejected the request.")).not.toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe("AuthStatusControl", () => {
     render(<LocaleProvider><AuthStatusControl /></LocaleProvider>);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Account service is temporarily unavailable.",
+      "We couldn’t check your account session. Check your connection and retry the account check",
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry account check" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument();

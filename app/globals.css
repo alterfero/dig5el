@@ -2438,3 +2438,18 @@ a:focus-visible,
     animation-iteration-count: 1 !important;
   }
 }
+
+.admin-concept-names { margin-top: 1.5rem; }
+.admin-concept-search { margin: 1rem 0; max-width: 36rem; }
+.admin-concept-table-scroll { overflow-x: auto; }
+.admin-concept-table { width: 100%; min-width: 36rem; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
+.admin-concept-table th, .admin-concept-table td { padding: 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.admin-concept-table thead { background: var(--moss-soft); color: var(--moss-deep); }
+.admin-concept-table th[scope="row"] { width: 28%; font-weight: 500; overflow-wrap: anywhere; }
+.admin-concept-table td:nth-child(2) { width: 52%; }
+.admin-concept-table input { width: 100%; min-height: 2.6rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 0.5rem; background: white; }
+.admin-concept-table small { display: block; margin-top: 0.4rem; overflow-wrap: anywhere; }
+.admin-concept-row-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.admin-concept-pagination { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
+.admin-concept-add { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1rem; max-width: 36rem; }
+.admin-concept-add h3 { margin: 0; }

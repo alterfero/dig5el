@@ -37,7 +37,8 @@ export function ApplicationShell() {
 
           <nav aria-label={t("a11y.primaryNavigation")} className="landing-navigation">
             <Link href="/contribute">{t("nav.contribute")}</Link>
-            <span aria-disabled="true" role="link">{t("nav.generate")}</span>
+            <Link href="/generate">{t("nav.generate")}</Link>
+            <Link href="/generate/descriptions">{t("descriptions.title")}</Link>
           </nav>
 
           <div className="topbar-actions">
@@ -158,7 +159,7 @@ export function ApplicationShell() {
             <span>{t("home.action.contribute")}</span>
             <Icon className="landing-action-arrow" name="arrow-right" />
           </Link>
-          <Link className="landing-action landing-action-generate" href="/generate">
+          <Link className="landing-action landing-action-generate" href="/generate/descriptions">
             <span>{t("home.action.generate")}</span>
             <Icon className="landing-action-arrow" name="arrow-right" />
           </Link>

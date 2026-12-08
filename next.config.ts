@@ -52,6 +52,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/api/generate/projects/*/inference": ["./inference/worker.py", "./inference/v1/**/*"],
+  },
+  outputFileTracingExcludes: {
+    "/*": ["./.venv-inference/**/*"],
+  },
   allowedDevOrigins: isDevelopment
     ? parseAllowedDevOrigins(process.env.DIG4EL_ALLOWED_DEV_ORIGINS)
     : undefined,

@@ -26,19 +26,35 @@ Start with the [current status and known limits](docs/status.md), the
 - A searchable WALS/Grambank language-name catalogue plus custom languages.
 - Four stable Contribute tabs, inline source editors, file-import previews,
   explicit shared saving, and caretaker review.
+- Reference-document vectorization after saving, with per-file progress,
+  failures and retry controls, and a reusable index for grammar generation.
+- A Bayesian Inference page with the v1 DCQ Bayesian pipeline, live progress, freshness
+  tracking, editable beliefs and explicit caretaker acceptance. Corrections
+  persist as known evidence for recomputation.
+- A teacher-facing grammar generator with v1 lesson/sketch options, source
+  selection, staged generation, saved-output sharing, JSON/Word downloads and
+  feedback. See the [Grammar generation guide](docs/grammar-generation.md).
 - PLAID imports through exported files only. Direct connection, account
   linking, and synchronization are outside the current product scope.
 
 The `/contribute` workspace supports questionnaires, sentence pairs, reference
 documents, and PLAID exports. It uses the existing language-project roster for
-DIG4EL permissions. Run `npm run db:migrate` to apply migration 0009 before using
+DIG4EL permissions. Run `npm run db:migrate` to apply migrations through 0020 before using
 shared source saving with PostgreSQL. Readers can view, writers and maintainers
 can edit, and assigned language caretakers can mark examples reviewed. System
 administrators can read all language spaces; editing and review still require
 the corresponding project membership and caretaker capability.
 
+Each language space has shared word-separator settings above the source tabs.
+Writers can choose whitespace, punctuation, and custom literal separators with
+a live preview. Saving updates existing sources and open drafts, clearing links
+and review only where the resulting words change. Downloaded copies retain the
+splitting rules used by their positional annotations.
+
 PLAID import accepts the IGT editor's FieldWorks `.flextext` export without its
-lexicon. CSV/TSV and v1 sentence-pair JSON are supported in Sentence pairs; v1
+lexicon. Exported word and morpheme glosses are displayed read-only and stored
+with sentence pairs for future inference; gloss editing stays in PLAID.
+CSV/TSV and v1 sentence-pair JSON are supported in Sentence pairs; v1
 DCQ recordings can be imported as v1 JSON or completed Excel (`.xlsx`) templates
 from the DCQ tab. The original Excel templates are available there as a ZIP.
 Imports retain notes, pivot and literal translations, concept-to-word links,
@@ -49,15 +65,36 @@ current browser page until explicitly saved. There is no persistent browser
 corpus cache. An original upload is immutable after saving. Source updates use
 optimistic concurrency checks and record the actor and revision in a save audit.
 
-The interface does not simulate AI work: sentence augmentation, grammar
-inference, and document search indexing are unavailable until processing
-services are implemented. Stored documents can be downloaded; TXT files also
+The Bayesian Inference page runs inference from saved DCQs using the bundled v1
+observers, WALS/Grambank priors, frontier discovery and loopy belief propagation.
+Install its Python runtime and apply all migrations through 0020 (including
+inference migration 0012), as described in the
+[Bayesian inference guide](docs/bayesian-inference.md). The separate
+[Grammar generation page](docs/grammar-generation.md) at `/generate/descriptions`
+combines accepted inferences, questionnaire examples, saved sentence pairs and
+optional document retrieval into lessons or sketches. It requires migration
+0019, document-indexing migration 0020, and a key in the server environment: `OPENAI_API_KEY` is checked first,
+with `OPEN_AI_KEY` (the legacy v1 variable) as fallback. Existing exported variables inherited
+by the server need no duplicate in `.env.local`; restart the server if it was
+launched without the variable. Saving reference documents starts vectorization
+in a persistent OpenAI vector store scoped to the language space. Contribute
+distinguishes a saved original from a document ready for search, shows each
+document's processing status, and offers indexing/retry for existing or failed
+documents. Grammar generation reuses the prepared index. Automatic sentence
+augmentation and a standalone document-search interface remain unavailable.
+Stored documents can be downloaded; TXT files also
 have an inline preview. Current limits are 10 MiB per ordinary imported file,
 5,000 examples per source, and 20 MiB per save request including its original.
 Downloaded source copies and legacy DCQ recordings have a 20 MiB upload limit.
 See the guide for format-specific limits and recovery behavior.
 
 ## Local development
+
+The [Administration guide](docs/administration.md) covers the v1 admin workflows
+now available in v2: storage and ZIP exports, language maintenance, vector stores,
+grammar seeds, and account management. Apply migrations through **0020** before
+using the updated admin page or grammar generation; administration also reads
+grammar history. `npm run db:migrate` applies all available migrations.
 
 1. Use Node.js 22.13 or later.
 2. Install dependencies with `npm install`.
@@ -73,15 +110,15 @@ Useful commands:
 - `npm run test:smoke` — production build plus local HTTP smoke tests.
 - `npm run check` — all of the above.
 - `npm run db:migrate` — apply the idempotent local account and
-  language-project/contribution schema (migrations 0001–0009) to the database
+  language-project/contribution/inference/grammar/document-indexing schema (migrations 0001–0020) to the database
   named by `DATABASE_URL`.
 
-`npm test` skips the PostgreSQL contribution test unless `DATABASE_URL` is in
+`npm test` skips the PostgreSQL contribution and concept-name tests unless `DATABASE_URL` is in
 the process environment; Vitest does not automatically load `.env.local`.
 Run that test explicitly against a configured local database with:
 
 ```sh
-node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/server/contribute-postgres.test.ts
+node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/server/contribute-postgres.test.ts tests/server/concept-names-postgres.test.ts
 ```
 
 It uses temporary tables on one dedicated connection and does not modify real
@@ -245,7 +282,9 @@ and pass its validated value into the provider.
 
 ## Railway handoff
 
-Railway can use the standard Node commands already in `package.json`:
+The supplied Dockerfile builds Node and the pinned Python inference runtime for
+Railway. A custom deployment must install `inference/requirements.txt` and retain
+the `inference/` directory at runtime. The application still uses the Node commands:
 `npm run build` and `npm run start`. Its `PORT` environment variable is honored
 by `next start` automatically. Configure the Railway health check to
 `/api/health/live`.

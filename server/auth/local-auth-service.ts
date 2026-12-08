@@ -126,8 +126,12 @@ export class LocalAuthService {
   async createPendingAccount(input: {
     actorUserId: string;
     email: string;
+    displayName?: string;
+    caretakerProjectIds?: string[];
     requestId: string;
   }): Promise<ProvisionedAccount> {
+    if (input.displayName !== undefined && (typeof input.displayName !== "string" || !input.displayName.trim() || input.displayName.length > 160 || [...input.displayName].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127))) throw new LocalAuthRequestValidationError();
+    if (input.caretakerProjectIds !== undefined && (!Array.isArray(input.caretakerProjectIds) || input.caretakerProjectIds.length > 200 || input.caretakerProjectIds.some((id) => typeof id !== "string" || !uuidShape.test(id)) || new Set(input.caretakerProjectIds).size !== input.caretakerProjectIds.length)) throw new LocalAuthRequestValidationError();
     const now = this.#clock();
     const id = randomUUID();
     const action = mintAuthActionToken("account_registration", id, input.actorUserId, now);
@@ -135,6 +139,8 @@ export class LocalAuthService {
       action: action.stored,
       actorUserId: input.actorUserId,
       email: normalizeEmail(input.email),
+      displayName: input.displayName?.trim(),
+      caretakerProjectIds: input.caretakerProjectIds,
       id,
       now,
       requestId: input.requestId,
@@ -199,8 +205,10 @@ export class LocalAuthService {
     // A pending or disabled account intentionally gets the same response as
     // an unknown account, avoiding a public account-status oracle.
     if (!user || user.status !== "active" || !passwordMatches) {
+      if (user && user.status === "active") await this.#store.recordLoginAttempt(user.id, false);
       throw new LocalAuthFlowError("INVALID_CREDENTIALS");
     }
+    await this.#store.recordLoginAttempt(user.id, true);
     return this.#sessions.issue(user.id);
   }
 }

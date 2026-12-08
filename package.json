@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit --incremental false",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:inference": ".venv-inference/bin/python -B -m unittest discover -s tests/inference -v",
     "test:smoke": "npm run build && node --test tests/smoke/*.test.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:smoke",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",

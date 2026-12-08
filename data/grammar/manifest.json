@@ -1,0 +1,10 @@
+{
+  "revision": "841fd31724a785ed59d3650f09b6ea964ac006ff",
+  "files": {
+    "libs/grammar_generation_agents.py": "e4800bdeff0d3a1f2d29711ae704b8c4feb36a739b5e5d2ddd40bfb0cbca4a99",
+    "libs/semantic_description_agents.py": "0b37909e4431b0f051de4f3161173e5afb07182184fbcae7644f5f989bc13c0d"
+  },
+  "promptsSha256": "1a31bfdf976568aff5bad8160af4146fd738b145959c658ceb8115a8b76e1987",
+  "license": "AGPL-3.0; see inference/v1/LICENSE.txt",
+  "copyright": "Copyright (C) 2024 Sebastien CHRISTIAN, University of French Polynesia"
+}

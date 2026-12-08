@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe("ApplicationShell", () => {
-  it("provides a skip link and placeholders for the upcoming pages", () => {
+  it("provides a skip link and navigation to Contribute and Bayesian Inference", () => {
     renderShell();
 
     expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute(
@@ -52,7 +52,7 @@ describe("ApplicationShell", () => {
     });
     expect(navigation).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Contribute" })).toHaveAttribute("href", "/contribute");
-    expect(screen.getByRole("link", { name: "Generate" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: "Bayesian Inference" })).toHaveAttribute("href", "/generate");
     expect(screen.queryByRole("link", { name: "About" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Worth reading" })).not.toBeInTheDocument();
   });
@@ -97,7 +97,7 @@ describe("ApplicationShell", () => {
         screen.getByRole("heading", { level: 1, name: "DIG4EL est un logiciel d'assistance à la création de descriptions grammaticales pour les langues en danger." }),
       ).toBeInTheDocument();
     });
-    expect(screen.getByRole("link", { name: "Générer" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: "Inférence bayésienne" })).toHaveAttribute("href", "/generate");
     expect(document.documentElement).toHaveAttribute("lang", "fr");
     expect(document.documentElement).toHaveAttribute("dir", "ltr");
     expect(window.localStorage.getItem(localeStorageKey)).toBe("fr");

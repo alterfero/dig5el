@@ -4,6 +4,7 @@ import { AdminAccessScreen, AdministrationPageFrame } from "../../components/adm
 import { getLocalAuthRuntime } from "../../server/auth/auth-runtime";
 import { getSessionCookieName } from "../../server/auth/cookies";
 import { AuthenticationRequiredError, requireAuthenticatedSession } from "../../server/auth/guards";
+import "./admin.css";
 
 export const dynamic = "force-dynamic";
 

@@ -1,0 +1,4 @@
+# The numerical dependency versions in v1/requirements.txt.
+numpy==2.2.6
+pandas==2.3.1
+networkx==3.2

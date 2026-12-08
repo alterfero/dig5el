@@ -5,3 +5,7 @@
 values in Info B5:B10 and Transcription C3:E3, G3:H4. It exercises Unicode,
 repeated-word labels, pivot and literal translations, and continuation notes.
 These are test values, not contributed linguistic evidence.
+
+`glossed.flextext` is a synthetic FLEx-shaped export with word and morpheme
+glosses, English/French free translations and glosses, partial annotation,
+punctuation, and an unglossed sentence. It contains no contributed corpus data.

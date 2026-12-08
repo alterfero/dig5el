@@ -46,6 +46,8 @@ import {
 } from "./auth-store";
 
 type UserRow = {
+  display_name?: string;
+  failed_login_attempts?: number;
   activated_at: Date | string | null;
   created_at: Date | string;
   email: string;
@@ -107,6 +109,8 @@ type ProjectMemberRow = ProjectMembershipRow & {
 };
 
 type AdministrativeUserRow = {
+  display_name?: string;
+  failed_login_attempts?: number;
   activated_at: Date | string | null;
   created_at: Date | string;
   email: string;
@@ -153,6 +157,8 @@ function asDate(value: Date | string): Date {
 
 function toUser(row: UserRow): AuthUserRecord {
   return {
+    displayName: row.display_name ?? "",
+    failedLoginAttempts: row.failed_login_attempts ?? 0,
     activatedAt: row.activated_at ? asDate(row.activated_at) : null,
     createdAt: asDate(row.created_at),
     email: row.email,
@@ -166,6 +172,7 @@ function toUser(row: UserRow): AuthUserRecord {
 function toPublicUser(row: UserRow): AuthUser {
   const user = toUser(row);
   return {
+    displayName: user.displayName,
     activatedAt: user.activatedAt,
     createdAt: user.createdAt,
     email: user.email,
@@ -222,6 +229,8 @@ function toProjectMembership(row: ProjectMembershipRow): ProjectMembership {
 
 function toAdministrativeUser(row: AdministrativeUserRow): AdministrativeUser {
   return {
+    displayName: row.display_name ?? "",
+    failedLoginAttempts: row.failed_login_attempts ?? 0,
     activatedAt: row.activated_at ? asDate(row.activated_at) : null,
     createdAt: asDate(row.created_at),
     email: row.email,
@@ -323,6 +332,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 const userColumns = `
+  display_name, failed_login_attempts,
   id, email, password_hash, status, activated_at, created_at, updated_at
 `;
 
@@ -570,7 +580,7 @@ export class PostgresAuthStore implements AuthStore {
       `
         SELECT ${languageProjectColumns}
         FROM dig4el_language_projects
-        WHERE id = $1
+        WHERE id = $1 AND deleted_at IS NULL
       `,
       [projectId],
     );
@@ -687,6 +697,7 @@ export class PostgresAuthStore implements AuthStore {
             FROM dig4el_language_projects AS project
             LEFT JOIN dig4el_language_project_memberships AS membership
               ON membership.project_id = project.id AND membership.user_id = $1
+            WHERE project.deleted_at IS NULL
             ORDER BY project.name ASC, project.id ASC
           `
         : `
@@ -694,6 +705,7 @@ export class PostgresAuthStore implements AuthStore {
             FROM dig4el_language_projects AS project
             INNER JOIN dig4el_language_project_memberships AS membership
               ON membership.project_id = project.id AND membership.user_id = $1
+            WHERE project.deleted_at IS NULL
             ORDER BY project.name ASC, project.id ASC
           `,
       [userId],
@@ -710,6 +722,8 @@ export class PostgresAuthStore implements AuthStore {
       this.#pool.query<AdministrativeUserRow>(
         `
           SELECT
+            account.display_name,
+            account.failed_login_attempts,
             account.id,
             account.email,
             account.status,
@@ -922,6 +936,7 @@ export class PostgresAuthStore implements AuthStore {
       await client.query("DELETE FROM dig4el_auth_plaid_identity_links WHERE user_id = $1", [target.id]);
       // Retain an inert account reference for immutable audit and project provenance.
       await client.query(`UPDATE dig4el_auth_users SET email = $2, password_hash = NULL,
+        display_name = '', failed_login_attempts = 0,
         status = 'disabled', deleted_at = $3, updated_at = $3 WHERE id = $1`,
         [target.id, `deleted-${target.id}@deleted.invalid`, input.now]);
     });
@@ -973,6 +988,7 @@ export class PostgresAuthStore implements AuthStore {
         `
           SELECT id
           FROM dig4el_language_projects
+          WHERE deleted_at IS NULL
           ORDER BY id ASC
           FOR UPDATE
         `,
@@ -1218,22 +1234,30 @@ export class PostgresAuthStore implements AuthStore {
     }
     return this.#transaction(async (client) => {
       await this.#requireSystemAdministrator(client, input.actorUserId);
+      for (const projectId of [...(input.caretakerProjectIds ?? [])].sort()) {
+        const project = await client.query("SELECT id FROM dig4el_language_projects WHERE id = $1 AND deleted_at IS NULL FOR SHARE", [projectId]);
+        if (!project.rows.length) throw new AdminNotFoundError("language_project");
+      }
       let result;
       try {
         result = await client.query<UserRow>(
           `
             INSERT INTO dig4el_auth_users
-              (id, email, password_hash, status, activated_at, created_at, updated_at)
-            VALUES ($1, $2, NULL, 'pending_activation', NULL, $3, $3)
+              (id, email, password_hash, status, activated_at, created_at, updated_at, display_name)
+            VALUES ($1, $2, NULL, 'pending_activation', NULL, $3, $3, $4)
             RETURNING ${userColumns}
           `,
-          [input.id, input.email, input.now],
+          [input.id, input.email, input.now, input.displayName ?? ""],
         );
       } catch (error) {
         if (isUniqueViolation(error)) throw new AuthStoreConflictError("email");
         throw error;
       }
       await this.#storeActionToken(client, input.action);
+      for (const projectId of input.caretakerProjectIds ?? []) {
+        await client.query(`INSERT INTO dig4el_language_project_memberships (project_id, user_id, role, caretaker, granted_by_user_id, created_at, updated_at) VALUES ($1,$2,'writer',true,$3,$4,$4)`, [projectId, input.id, input.actorUserId, input.now]);
+        await this.#insertPermissionAudit(client, { action: "membership_granted", actorKind: "user", actorUserId: input.actorUserId, targetUserId: input.id, projectId, oldState: null, newState: { role: "writer", caretaker: true }, now: input.now, requestId: input.requestId });
+      }
       await this.#insertAccountAudit(client, {
         action: "account_created",
         actorUserId: input.actorUserId,
@@ -1273,6 +1297,10 @@ export class PostgresAuthStore implements AuthStore {
         session.absoluteExpiresAt,
       ],
     );
+  }
+
+  async recordLoginAttempt(userId: string, succeeded: boolean): Promise<void> {
+    await this.#pool.query("UPDATE dig4el_auth_users SET failed_login_attempts = CASE WHEN $2 THEN 0 ELSE LEAST(failed_login_attempts::bigint + 1, 2147483647)::integer END WHERE id = $1 AND deleted_at IS NULL", [userId, succeeded]);
   }
 
   async createUser(input: NewAuthUser): Promise<AuthUser> {
@@ -1600,7 +1628,7 @@ export class PostgresAuthStore implements AuthStore {
     // A project-row lock makes role changes, revocations, and the last-
     // maintainer invariant serial with other administration mutations.
     const project = await client.query<{ id: string }>(
-      "SELECT id FROM dig4el_language_projects WHERE id = $1 FOR UPDATE",
+      "SELECT id FROM dig4el_language_projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
       [projectId],
     );
     if (project.rows.length === 0) throw new AdminNotFoundError("language_project");

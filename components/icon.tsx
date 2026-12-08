@@ -3,6 +3,7 @@ import type { SVGProps } from "react";
 export type IconName =
   | "arrow-left"
   | "download"
+  | "trash"
   | "external"
   | "file"
   | "link"
@@ -46,6 +47,7 @@ export function Icon({ name, ...props }: IconProps) {
     >
       {name === "arrow-left" && <path d="M19 12H5.5m5-5-5 5 5 5" />}
       {name === "download" && <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4" />}
+      {name === "trash" && <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />}
       {name === "upload" && <path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" />}
       {name === "external" && <path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6" />}
       {name === "file" && <><path d="M13 3H5v18h14V9zM13 3v6h6M8 13h8M8 17h5" /></>}

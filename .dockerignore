@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.venv-inference
+.env*
+!.env.example
+coverage
+**/__pycache__
+**/*.pyc
+.DS_Store
+.railway

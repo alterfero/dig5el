@@ -7,6 +7,7 @@ import {
   PATCH as patchAccess,
 } from "../../../app/api/admin/projects/[projectId]/access/[userId]/route";
 import { GET as getUsers } from "../../../app/api/admin/users/route";
+import { GET as getConceptNames, PUT as putConceptName } from "../../../app/api/admin/concept-names/route";
 import { DELETE as deleteUser, PATCH as patchUser } from "../../../app/api/admin/users/[userId]/route";
 import { getLocalAuthRuntime, resetLocalAuthRuntimeForTests } from "../../../server/auth/auth-runtime";
 import { hashSessionIdentifier } from "../../../server/auth/session-manager";
@@ -87,6 +88,33 @@ afterEach(async () => {
 });
 
 describe("local administration API", () => {
+  it("protects shared concept names, preserves v1 defaults, validates edits and rejects stale saves", async () => {
+    const administrator = await issueActiveSession("00000000-0000-4000-8000-000000000401", "names-admin@example.test");
+    const reader = await issueActiveSession("00000000-0000-4000-8000-000000000402", "names-reader@example.test");
+    await getLocalAuthRuntime().persistence.store.bootstrapSystemAdministrator({ now: new Date(), requestId: "concept-names-test", targetEmail: "names-admin@example.test" });
+    const url = "http://localhost:3000/api/admin/concept-names";
+    const body = { concept: "Ref_speaker", displayName: "The speaker", version: 0 };
+    const options = { body, csrf: true, origin: "http://localhost:3000" };
+    expect((await getConceptNames(request(url, "GET"))).status).toBe(401);
+    expect((await getConceptNames(request(url, "GET", reader))).status).toBe(403);
+    expect((await putConceptName(request(url, "PUT", reader, options))).status).toBe(403);
+    expect((await putConceptName(request(url, "PUT", administrator, { ...options, csrf: false }))).status).toBe(403);
+    expect((await putConceptName(request(url, "PUT", administrator, { ...options, origin: "https://elsewhere.test" }))).status).toBe(403);
+    const initial = await getConceptNames(request(url, "GET", administrator));
+    expect(initial.headers.get("cache-control")).toContain("no-store");
+    expect((await initial.json()).data.names).toContainEqual({ concept: "Ref_speaker", displayName: "A reference to the speaker.", version: 0 });
+    for (const invalid of [{ ...body, displayName: " " }, { ...body, concept: "x".repeat(301) }, { ...body, displayName: "x".repeat(1001) }, { ...body, version: -1 }, { ...body, extra: true }]) {
+      expect((await putConceptName(request(url, "PUT", administrator, { ...options, body: invalid }))).status).toBe(400);
+    }
+    const saved = await putConceptName(request(url, "PUT", administrator, options));
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).data.name).toEqual({ ...body, version: 1 });
+    expect((await putConceptName(request(url, "PUT", administrator, { ...options, body: { ...body, concept: "ref_speaker" } }))).status).toBe(409);
+    const current = await getConceptNames(request(url, "GET", administrator));
+    expect((await current.json()).data.names).toContainEqual({ ...body, version: 1 });
+    expect((await putConceptName(request(url, "PUT", administrator, { ...options, body: { ...body, concept: "custom_concept", displayName: "Custom meaning" } }))).status).toBe(200);
+  });
+
   it("requires an authenticated session for local project discovery", async () => {
     const response = await getProjects(request("http://localhost:3000/api/admin/projects", "GET"));
     expect(response.status).toBe(401);

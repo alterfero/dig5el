@@ -14,6 +14,7 @@ import type { AdminStore } from "../admin/admin-store";
 export type AuthUserStatus = "active" | "disabled" | "pending_activation";
 
 export type AuthUser = {
+  displayName?: string;
   activatedAt: Date | null;
   createdAt: Date;
   email: string;
@@ -24,6 +25,7 @@ export type AuthUser = {
 
 /** Password hashes stay inside the server persistence layer. */
 export type AuthUserRecord = AuthUser & {
+  failedLoginAttempts?: number;
   passwordHash: string | null;
 };
 
@@ -64,6 +66,8 @@ export type AuthActionToken = {
 };
 
 export type NewPendingAccountWithRegistrationToken = {
+  displayName?: string;
+  caretakerProjectIds?: string[];
   action: NewAuthActionToken;
   actorUserId: string;
   email: string;
@@ -155,6 +159,7 @@ export class AuthAccountStateError extends Error {
  * session revocation, and audit insertion stay inseparable in production.
  */
 export interface AuthStore extends AdminStore {
+  recordLoginAttempt(userId: string, succeeded: boolean): Promise<void>;
   activateAccountWithToken(
     tokenHash: string,
     passwordHash: string,

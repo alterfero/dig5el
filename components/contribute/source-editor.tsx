@@ -5,21 +5,21 @@ import { changeTranslation, emptySentence, sentenceWords, type Sentence, type So
 import { downloadAttachment, downloadJson } from "../../lib/contribute/imports";
 import { Icon } from "../icon";
 import { useLocale } from "../locale-provider";
+import { SentenceGlosses } from "./sentence-glosses";
+import { QuestionnaireImportReport } from "./questionnaire-import-report";
+import { defaultConceptNameLookup, type ConceptNames } from "../../lib/contribute/concept-names";
+import { WordMeaningMatcher } from "./word-meaning-matcher";
 
-export function SourceEditor({ source, onChange, disabled, canReview }: {
-  source: Source; onChange: (source: Source) => void; disabled: boolean; canReview: boolean;
+export function SourceEditor({ source, onChange, disabled, canReview, conceptNames = defaultConceptNameLookup }: {
+  source: Source; onChange: (source: Source) => void; disabled: boolean; canReview: boolean; conceptNames?: ConceptNames;
 }) {
   const { locale } = useLocale(); const c = contributeMessages[locale];
   const [selectedId, setSelectedId] = useState(source.rows[0]?.id ?? "");
   const [query, setQuery] = useState("");
-  const [concept, setConcept] = useState("");
-  const [newConcept, setNewConcept] = useState("");
   const current = source.rows.find((row) => row.id === selectedId) ?? source.rows[0];
   const currentIndex = source.rows.findIndex((row) => row.id === current?.id);
   const concepts = current ? [...new Set([...current.concepts, ...current.links.map((link) => link.concept)])] : [];
-  const activeConcept = concepts.includes(concept) ? concept : concepts[0] ?? "";
-  const words = sentenceWords(current?.translation ?? "");
-  const linkedWords = current?.links.find((link) => link.concept === activeConcept)?.words ?? [];
+  const words = sentenceWords(current?.translation ?? "", source.wordSegmentation);
   const rows = source.rows.filter((row) => `${row.reference} ${row.translation} ${row.speaker}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const recording = source.kind === "questionnaires" && source.original && typeof source.original === "object" && "recording" in source.original ? source.original.recording : undefined;
 
@@ -29,9 +29,10 @@ export function SourceEditor({ source, onChange, disabled, canReview }: {
   function editRow(change: Partial<Sentence>) {
     if (current) updateRow({ ...current, ...change, checked: false });
   }
-  function move(id: string) { setSelectedId(id); setConcept(""); setNewConcept(""); }
+  function move(id: string) { setSelectedId(id); }
 
   return <div className="contribute-source-editor">
+    <QuestionnaireImportReport source={source} c={c} />
     <details className="contribute-details" open={source.kind === "documents" || undefined}>
       <summary>{c.details}</summary>
       <fieldset disabled={disabled} className="contribute-fields">
@@ -51,7 +52,6 @@ export function SourceEditor({ source, onChange, disabled, canReview }: {
       <p>{c.attachmentPreview}</p>
       {source.attachment && <button className="contribute-secondary" onClick={() => downloadAttachment(source.attachment!)}><Icon name="download" />{c.original}</button>}
       {source.textPreview && <details><summary>{c.textPreview}</summary><pre>{source.textPreview}</pre></details>}
-      <p className="contribute-muted">{c.noAutoProcessing}</p>
     </section> : <>
       <div className="contribute-progress-line">
         <span><strong>{source.rows.filter((row) => row.translation.trim() && row.reference.trim()).length}/{source.rows.length}</strong> {c.translated}</span>
@@ -79,24 +79,14 @@ export function SourceEditor({ source, onChange, disabled, canReview }: {
             {current.speaker && <p className="contribute-speaker">{current.speaker}</p>}
             <label><span>{source.referenceLanguage || c.translation}</span><textarea dir="auto" rows={2} readOnly={source.kind === "questionnaires"} value={current.reference} maxLength={10000} onChange={(event) => editRow({ reference: event.target.value })} /></label>
             <label className="contribute-target"><span>{source.targetLanguage}</span><textarea dir="auto" rows={3} value={current.translation} maxLength={10000} onChange={(event) => updateRow(changeTranslation(current, event.target.value))} /></label>
+            <SentenceGlosses glosses={current.glosses} translation={current.translation} />
             {source.kind === "questionnaires" && <>
               <label><span>{c.alternatePivot}{source.pivotLanguage ? ` · ${source.pivotLanguage}` : ""}</span><textarea dir="auto" rows={2} maxLength={10000} value={current.alternatePivot ?? ""} onChange={(event) => editRow({ alternatePivot: event.target.value })} /></label>
               <label><span>{c.literalTranslation}</span><textarea dir="auto" rows={2} maxLength={10000} value={current.literalTranslation ?? ""} onChange={(event) => editRow({ literalTranslation: event.target.value })} /></label>
             </>}
-            <section className="contribute-connections">
-              <h4>{c.connections}</h4><p>{c.connectionsHint}</p>
-              {concepts.length > 0 && <label><span>{c.concept}</span><select value={activeConcept} onChange={(event) => setConcept(event.target.value)}>{concepts.map((name) => <option key={name}>{name}</option>)}</select></label>}
-              <div className="contribute-word-tokens" aria-label={c.connections}>
-                {!words.length && <span className="contribute-muted">{c.noWords}</span>}
-                {words.length > 0 && !activeConcept && <span className="contribute-muted">{c.noConcepts}</span>}
-                {words.map((word, index) => <button type="button" key={`${index}-${word}`} disabled={!activeConcept} aria-label={`${word} (${index + 1})`} aria-pressed={linkedWords.includes(index)} onClick={() => {
-                  const updated = linkedWords.includes(index) ? linkedWords.filter((position) => position !== index) : [...linkedWords, index].sort((a, b) => a - b);
-                  editRow({ links: [...current.links.filter((link) => link.concept !== activeConcept), { concept: activeConcept, words: updated }] });
-                }}>{word}</button>)}
-              </div>
-              <div className="contribute-add-concept"><input aria-label={c.addConcept} placeholder={c.addConcept} maxLength={300} value={newConcept} onChange={(event) => setNewConcept(event.target.value)} /><button type="button" className="contribute-secondary" disabled={!newConcept.trim() || concepts.length >= 200} onClick={() => { const name = newConcept.trim(); editRow({ concepts: [...new Set([...current.concepts, name])] }); setConcept(name); setNewConcept(""); }}>{c.add}</button></div>
-              <small className="contribute-muted">{c.linksReset}</small>
-            </section>
+            <WordMeaningMatcher key={JSON.stringify([source.id, current.id, current.translation, source.wordSegmentation])}
+              words={words} concepts={concepts} links={current.links} disabled={disabled} language={source.targetLanguage} conceptNames={conceptNames}
+              onChange={(links) => editRow({ links })} onAddConcept={(name) => editRow({ concepts: [...new Set([...current.concepts, name])] })} />
             <label><span>{c.comments}</span><textarea dir="auto" rows={2} maxLength={10000} value={current.comments} onChange={(event) => editRow({ comments: event.target.value })} /></label>
             <details className="contribute-details"><summary>{c.description}</summary><textarea aria-label={c.description} dir="auto" rows={3} maxLength={10000} value={current.description} onChange={(event) => editRow({ description: event.target.value })} /></details>
           </fieldset>

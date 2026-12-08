@@ -1,5 +1,6 @@
 import readExcelFile, { type Sheet } from "read-excel-file/browser";
 import { ImportError, maximumRows } from "./imports";
+import type { QuestionnaireImportIssue } from "./questionnaire-report";
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -9,7 +10,7 @@ function cell(value: unknown): string {
 }
 
 /** The v1 transcription sheet has one indexed row per turn, followed by concept rows. */
-export function parseQuestionnaireSheets(sheets: Sheet[]): Record<string, unknown> {
+export function parseQuestionnaireSheets(sheets: Sheet[], issues: QuestionnaireImportIssue[] = []): Record<string, unknown> {
   const info = sheets.find((sheet) => sheet.sheet === "Info")?.data;
   const transcription = sheets.find((sheet) => sheet.sheet === "Transcription")?.data;
   if (!info || !transcription) throw new ImportError("questionnaireSheets");
@@ -21,7 +22,8 @@ export function parseQuestionnaireSheets(sheets: Sheet[]): Record<string, unknow
   const entries: Record<string, unknown>[] = [];
   let current: Record<string, unknown> | undefined;
   let concepts: Record<string, string> = Object.create(null);
-  for (const row of transcription.slice(1)) {
+  for (const [offset, row] of transcription.slice(1).entries()) {
+    const sheetRow = offset + 2;
     const [index, english, pivot, translation, literal, concept, words, notes] = Array.from({ length: 8 }, (_, i) => cell(row[i]));
     if (![index, english, pivot, translation, literal, concept, words, notes].some(Boolean)) continue;
     if (index) {
@@ -30,17 +32,22 @@ export function parseQuestionnaireSheets(sheets: Sheet[]): Record<string, unknow
       entries.push(current);
       if (entries.length > maximumRows) throw new ImportError("questionnaireTooLarge");
     }
-    if (!current) throw new ImportError("questionnaireRows");
+    if (!current) { issues.push({ reason: "orphanRow", sheetRow }); continue; }
     // Preserve fields entered on continuation rows, as the v1 reader does.
+    let conflictingText = false;
     for (const [key, value] of Object.entries({ cq: english, alternate_pivot: pivot, translation, lebt: literal })) {
       if (value) {
-        if (current[key] && current[key] !== value) throw new ImportError("questionnaireRows");
+        if (current[key] && current[key] !== value) {
+          issues.push({ reason: "conflictingField", sheetRow, field: key });
+          if (key === "translation" || key === "cq") conflictingText = true;
+          continue;
+        }
         current[key] = value;
       }
     }
     if (notes) current.comment = [current.comment, notes].filter(Boolean).join("\n");
-    if (concept) concepts[concept] = [concepts[concept], words].filter(Boolean).join("...");
-    else if (words) throw new ImportError("questionnaireRows");
+    if (concept && !conflictingText) concepts[concept] = [concepts[concept], words].filter(Boolean).join("...");
+    else if (words) issues.push({ reason: concept ? "invalidField" : "missingConcept", sheetRow, field: "concept_words" });
   }
   if (!entries.length) throw new ImportError("empty");
   return {
@@ -55,7 +62,7 @@ export function parseQuestionnaireSheets(sheets: Sheet[]): Record<string, unknow
   };
 }
 
-export async function readQuestionnaireExcel(file: File): Promise<Record<string, unknown>> {
-  try { return parseQuestionnaireSheets(await readExcelFile(await file.arrayBuffer())); }
+export async function readQuestionnaireExcel(file: File, issues: QuestionnaireImportIssue[] = []): Promise<Record<string, unknown>> {
+  try { return parseQuestionnaireSheets(await readExcelFile(await file.arrayBuffer()), issues); }
   catch (error) { throw error instanceof ImportError ? error : new ImportError("malformed"); }
 }

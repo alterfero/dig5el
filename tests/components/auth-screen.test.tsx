@@ -98,11 +98,11 @@ describe("AuthScreen", () => {
 
     expect(
       await screen.findByRole("alert"),
-    ).toHaveTextContent("That email or password doesn’t look right.");
+    ).toHaveTextContent("The email or password was not accepted. Check both fields, or ask a system administrator for a password recovery code.");
     expect(screen.queryByText("database lookup was denied")).not.toBeInTheDocument();
   });
 
-  it("explains when DIG4EL is opened at a different local address", async () => {
+  it("directs origin failures to the configured address without assuming a local deployment", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
         { error: { code: "ORIGIN_MISMATCH", message: "CSRF origin rejected" } },
@@ -118,7 +118,7 @@ describe("AuthScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Open DIG4EL at its configured local address (usually http://localhost:3000), then try again.",
+      "Open DIG4EL using the address provided by your administrator, then retry.",
     );
     expect(screen.queryByText("CSRF origin rejected")).not.toBeInTheDocument();
   });
